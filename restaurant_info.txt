@@ -1,0 +1,6 @@
+RESTAURANT NAME: The .NET Bistro
+HISTORY: Founded in 2024 by tech-savvy chefs who love coding and cooking.
+SECRET RECIPE: Our "Binary Burger" uses a secret 0-1 ratio of wagyu beef and brisket.
+LOCATION: 123 Code Lane, Silicon Valley.
+SPECIAL DIETS: We offer gluten-free pasta and 100% vegan cheese.
+PICKUP POLICY: Orders must be picked up within 20 minutes of completion.
