@@ -3,7 +3,7 @@ import requests
 import time
 import re
 from bs4 import BeautifulSoup
-from thefuzz import process as fuzzy_process
+from thefuzz import fuzz, process as fuzzy_process
 
 # =================================================
 # CONFIG
@@ -119,7 +119,6 @@ def refresh_site_knowledge_if_needed():
         SITE_KNOWLEDGE[key] = scrape_page(url)
 
     SITE_KNOWLEDGE["location"] = SITE_KNOWLEDGE.get("contact", "")
-    SITE_KNOWLEDGE["hours"] = SITE_KNOWLEDGE.get("home", "")
 
     extract_structured_data(SITE_KNOWLEDGE["location"])
     extract_structured_data(SITE_KNOWLEDGE["home"])
@@ -133,8 +132,9 @@ def refresh_site_knowledge_if_needed():
 def parse_context(raw_message: str):
     """Splits user message and [CONTEXT] that .NET sends"""
     if "[CONTEXT]" in raw_message:
-        parts = raw_message.split("[CONTEXT]", 1)
-        return parts[0].strip(), parts[1].strip()
+        # .NET appends its context last, so any earlier block was typed by the customer
+        parts = raw_message.split("[CONTEXT]")
+        return parts[0].strip(), parts[-1].strip()
     return raw_message.strip(), ""
 
 
@@ -196,6 +196,22 @@ def parse_products_from_context(context: str) -> list:
     return products
 
 
+def filter_by_dish(products: list, msg: str) -> list:
+    """Narrows products to the dish named in msg, or returns them all if none is named"""
+    words = set(re.findall(r"\w+", msg)) - {"veg", "non", "nonveg", "vegetarian"}
+    named = [p for p in products if words & set(re.findall(r"\w+", p["name"].lower()))]
+    return named or products
+
+
+def is_complaint(msg: str, context: str) -> bool:
+    """Checks for negative words, ignoring those in names like Cold Coffee"""
+    for p in parse_products_from_context(context):
+        for name in (p["name"], p["category"]):
+            if name:
+                msg = msg.replace(name.lower(), " ")
+    return any(word in NEGATIVES for word in re.findall(r"\w+", msg))
+
+
 def format_product(p: dict) -> str:
     """Formats a single product professionally with ADD button marker.
        Token: [ADD:productId:price:vegFlag]   vegFlag → 1 = veg, 0 = non-veg
@@ -252,7 +268,7 @@ def answer_from_context(msg: str, context: str) -> str | None:
     if any(w in msg for w in ["veg", "vegetarian"]):
         # Make sure we don't match "non veg" here
         if not any(w in msg for w in ["non veg", "nonveg", "non-veg"]):
-            veg_items = [p for p in all_products if p["is_veg"]]
+            veg_items = filter_by_dish([p for p in all_products if p["is_veg"]], msg)
             if veg_items:
                 count = len(veg_items)
                 header = format_product_list_header("veg", count)
@@ -267,7 +283,7 @@ def answer_from_context(msg: str, context: str) -> str | None:
 
     # ---- User asks about non-veg items
     if any(w in msg for w in ["non veg", "nonveg", "non-veg"]):
-        non_veg_items = [p for p in all_products if not p["is_veg"]]
+        non_veg_items = filter_by_dish([p for p in all_products if not p["is_veg"]], msg)
         if non_veg_items:
             count = len(non_veg_items)
             header = format_product_list_header("non-veg", count)
@@ -342,7 +358,8 @@ def answer_from_context(msg: str, context: str) -> str | None:
 
 def detect_intent(msg: str) -> str | None:
     for intent, phrases in INTENTS.items():
-        if any(p in msg for p in phrases):
+        # Match from the start of a word, so "great" is not "eat" but "timings" is "timing"
+        if any(re.search(rf"\b{re.escape(p)}", msg) for p in phrases):
             return intent
     return None
 
@@ -392,7 +409,7 @@ def process_message(message: str) -> str:
         return "Goodbye! 👋\n\nThank you for choosing FoodNyle. We look forward to serving you again soon!"
 
     # ---- Negative sentiment ----
-    if any(word in msg for word in NEGATIVES):
+    if is_complaint(msg, context):
         return (
             "I'm truly sorry to hear about your experience. 😔\n\n"
             "Your feedback is important to us. Would you like me to connect you with our support team? "
@@ -434,9 +451,11 @@ def process_message(message: str) -> str:
             return f"ℹ️ INFORMATION\n\n{snippet}"
 
     # ---- Fuzzy fallback (last resort) ----
-    if SITE_KNOWLEDGE:
-        key_match, score = fuzzy_process.extractOne(msg, SITE_KNOWLEDGE.keys())
-        if score > 50:
+    pages = [key for key, text in SITE_KNOWLEDGE.items() if text]
+    for word in re.findall(r"\w+", msg):
+        match = fuzzy_process.extractOne(word, pages, scorer=fuzz.ratio, score_cutoff=80)
+        if match:
+            key_match = match[0]
             return f"ℹ️ Here's what I found:\n\n{SITE_KNOWLEDGE[key_match][:300]}..."
 
     # ---- Final fallback ----
