@@ -196,15 +196,23 @@ def parse_products_from_context(context: str) -> list:
     return products
 
 
-def filter_by_dish(products: list, msg: str) -> list:
-    """Narrows products to the dish named in msg, or returns them all if none is named"""
-    words = set(re.findall(r"\w+", msg)) - {"veg", "non", "nonveg", "vegetarian"}
-    named = [p for p in products if words & set(re.findall(r"\w+", p["name"].lower()))]
-    return named or products
+def find_products(products: list, msg: str) -> list:
+    """Returns the products whose name, or else category, shares the most words with msg"""
+    def words(text):
+        return {w.rstrip("s") for w in re.findall(r"\w+", text.lower())}
+
+    asked = words(msg) - {"veg", "non", "nonveg", "vegetarian"}
+    for field in ("name", "category"):
+        scores = [len(asked & words(p[field])) for p in products]
+        best = max(scores, default=0)
+        if best:
+            return [p for p, score in zip(products, scores) if score == best]
+    return []
 
 
 def is_complaint(msg: str, context: str) -> bool:
     """Checks for negative words, ignoring those in names like Cold Coffee"""
+    msg = re.sub(r"\bcold (drink|beverage|coffee)", " ", msg)
     for p in parse_products_from_context(context):
         for name in (p["name"], p["category"]):
             if name:
@@ -257,7 +265,9 @@ def answer_from_context(msg: str, context: str) -> str | None:
             if line.startswith("Outlets:"):
                 capture = True
                 continue
-            if capture and line.strip().startswith("-"):
+            if capture:
+                if not line.strip().startswith("-") or "Price:" in line:
+                    break
                 outlet_lines.append(line.strip())
         if outlet_lines:
             formatted_outlets = "\n\n".join(outlet_lines)
@@ -268,7 +278,8 @@ def answer_from_context(msg: str, context: str) -> str | None:
     if any(w in msg for w in ["veg", "vegetarian"]):
         # Make sure we don't match "non veg" here
         if not any(w in msg for w in ["non veg", "nonveg", "non-veg"]):
-            veg_items = filter_by_dish([p for p in all_products if p["is_veg"]], msg)
+            veg_items = [p for p in all_products if p["is_veg"]]
+            veg_items = find_products(veg_items, msg) or veg_items
             if veg_items:
                 count = len(veg_items)
                 header = format_product_list_header("veg", count)
@@ -283,7 +294,8 @@ def answer_from_context(msg: str, context: str) -> str | None:
 
     # ---- User asks about non-veg items
     if any(w in msg for w in ["non veg", "nonveg", "non-veg"]):
-        non_veg_items = filter_by_dish([p for p in all_products if not p["is_veg"]], msg)
+        non_veg_items = [p for p in all_products if not p["is_veg"]]
+        non_veg_items = find_products(non_veg_items, msg) or non_veg_items
         if non_veg_items:
             count = len(non_veg_items)
             header = format_product_list_header("non-veg", count)
@@ -297,8 +309,7 @@ def answer_from_context(msg: str, context: str) -> str | None:
 
     # ---- Specific non-veg keywords (chicken, biryani, mutton, meat)
     if any(w in msg for w in ["chicken", "mutton", "biryani", "meat", "fish", "egg"]):
-        msg_words = [w.lower() for w in msg.split() if len(w) > 2]
-        matched = [p for p in all_products if not p["is_veg"] and any(w in p["name"].lower() for w in msg_words)]
+        matched = find_products(all_products, msg)
         if matched:
             count = len(matched)
             header = format_product_list_header("search", count)
@@ -310,7 +321,8 @@ def answer_from_context(msg: str, context: str) -> str | None:
     # ---- User asks about price / cheap / expensive
     if any(w in msg for w in ["price", "cheap", "affordable", "expensive", "costly", "cost", "budget"]):
         if all_products:
-            sorted_products = sorted(all_products, key=lambda p: p["price"])
+            named = find_products(all_products, msg)
+            sorted_products = sorted(named or all_products, key=lambda p: p["price"])
 
             if "cheap" in msg or "affordable" in msg or "budget" in msg:
                 header = format_product_list_header("cheap", 5)
@@ -327,7 +339,7 @@ def answer_from_context(msg: str, context: str) -> str | None:
             
             else:
                 count = len(sorted_products)
-                header = format_product_list_header("all", count)
+                header = format_product_list_header("search" if named else "all", count)
                 items = sorted_products[:8]
                 lines = [format_product(p) for p in items]
                 result = f"{header}\n\n" + "\n".join(lines)
@@ -339,7 +351,7 @@ def answer_from_context(msg: str, context: str) -> str | None:
     # ---- General food name search (last product check)
     msg_words = [w.lower() for w in msg.split() if len(w) > 2]
     if msg_words:
-        matched = [p for p in all_products if any(w in p["name"].lower() for w in msg_words)]
+        matched = find_products(all_products, msg) or [p for p in all_products if any(w in p["name"].lower() for w in msg_words)]
         if matched:
             count = len(matched)
             header = format_product_list_header("search", count)
@@ -387,7 +399,7 @@ def extract_relevant_snippet(text: str, msg: str) -> str:
 def process_message(message: str) -> str:
     # Split context from message (.NET sends context)
     raw_msg, context = parse_context(message)
-    msg = raw_msg.lower().strip()
+    msg = raw_msg.lower().strip(" \t\n!?.,")
 
     # Ensure scraped data is fresh
     refresh_site_knowledge_if_needed()
