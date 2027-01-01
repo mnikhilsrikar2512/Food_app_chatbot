@@ -1,13 +1,14 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from chatbot_logic import process_message
+from pydantic import BaseModel, Field
+from auth import customer
+from chatbot_logic import RESTAURANT_NAME, process_message
 
 # -------------------------------------------------
 # FastAPI App
 # -------------------------------------------------
 
-app = FastAPI(title="Foodnyle Website Chatbot")
+app = FastAPI(title=f"{RESTAURANT_NAME} Website Chatbot")
 
 # -------------------------------------------------
 # CORS (Allow frontend access)
@@ -25,14 +26,14 @@ app.add_middleware(
 # -------------------------------------------------
 
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(max_length=100_000)  # the customer's words plus the whole menu
 
 
 # -------------------------------------------------
 # Chat Endpoint
 # -------------------------------------------------
 
-@app.post("/chat")
+@app.post("/chat", dependencies=[Depends(customer)])
 def chat(req: ChatRequest):
     reply = process_message(req.message)
     return {"reply": reply}

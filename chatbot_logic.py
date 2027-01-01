@@ -1,3 +1,4 @@
+import os
 import random
 import requests
 import time
@@ -9,11 +10,14 @@ from thefuzz import fuzz, process as fuzzy_process
 # CONFIG
 # =================================================
 
+RESTAURANT_NAME = os.getenv("RESTAURANT_NAME", "FoodNyle")
+RESTAURANT_SITE = os.getenv("RESTAURANT_SITE", "https://netapp.foodnyle.com").rstrip("/")
+
 PAGES_TO_SCRAPE = {
-    "home": "https://netapp.foodnyle.com/",
-    "about": "https://netapp.foodnyle.com/About",
-    "menu": "https://netapp.foodnyle.com/Menu",
-    "contact": "https://netapp.foodnyle.com/Contact",
+    "home": f"{RESTAURANT_SITE}/",
+    "about": f"{RESTAURANT_SITE}/About",
+    "menu": f"{RESTAURANT_SITE}/Menu",
+    "contact": f"{RESTAURANT_SITE}/Contact",
 }
 
 SCRAPE_TTL_SECONDS = 60 * 60  # 1 hour
@@ -23,7 +27,7 @@ SCRAPE_TTL_SECONDS = 60 * 60  # 1 hour
 # =================================================
 
 GREETINGS = [
-    "Hello! 👋 Welcome to FoodNyle. How may I assist you today?",
+    f"Hello! 👋 Welcome to {RESTAURANT_NAME}. How may I assist you today?",
     "Hi there! 😊 I'm here to help you explore our menu and services.",
     "Welcome! I can help you with our menu, locations, and more.",
 ]
@@ -418,7 +422,7 @@ def process_message(message: str) -> str:
         return "You're very welcome! 🙏\n\nIs there anything else I can help you with?"
 
     if msg in {"bye", "goodbye", "see you", "cya"}:
-        return "Goodbye! 👋\n\nThank you for choosing FoodNyle. We look forward to serving you again soon!"
+        return f"Goodbye! 👋\n\nThank you for choosing {RESTAURANT_NAME}. We look forward to serving you again soon!"
 
     # ---- Negative sentiment ----
     if is_complaint(msg, context):

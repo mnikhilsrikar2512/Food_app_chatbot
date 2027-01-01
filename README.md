@@ -106,9 +106,30 @@ Foodapp/
 
 ## 🔧 Configuration
 
+### Restaurant
+
+Run one copy for each restaurant, with its own name and website:
+
+```bash
+RESTAURANT_NAME="Spice Hub" RESTAURANT_SITE="https://spicehub.example" uvicorn main:app
+```
+
+Both default to FoodNyle. The website needs the pages `/About`, `/Menu` and `/Contact`.
+
+### Access Keys
+
+Set `API_KEYS` to give each customer their own key. Requests must then send it in the `X-API-Key` header, and removing a key ends that customer's access after a restart. Without `API_KEYS` the API is open, so only run it that way on your own computer.
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # makes a key
+API_KEYS="acme:KEY1,beta:KEY2" uvicorn main:app
+```
+
+Call `/chat` from the restaurant's own server. A key placed in a web page can be read by any visitor.
+
 ### Web Pages for Scraping
 
-The chatbot scrapes information from the following pages:
+By default, the chatbot scrapes information from the following pages:
 
 - **Home**: https://netapp.foodnyle.com/
 - **About**: https://netapp.foodnyle.com/About
@@ -192,7 +213,7 @@ For production deployment:
    allow_origins=["https://yourdomain.com"]
    ```
 
-2. Add API authentication/rate limiting
+2. Set `API_KEYS` (see Access Keys) and add rate limiting
 3. Implement HTTPS
 4. Use environment variables for sensitive data
 5. Add input validation and sanitization
