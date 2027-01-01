@@ -95,7 +95,3 @@ Call `/chat` from the restaurant's own server. A key placed in a web page can be
 pip install pytest httpx
 python -m pytest
 ```
-
-## License
-
-MIT License
