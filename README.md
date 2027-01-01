@@ -137,7 +137,6 @@ The chatbot recognizes the following intents:
 - **requests** - HTTP library for web scraping
 - **beautifulsoup4** - HTML/XML parsing library
 - **thefuzz** - Fuzzy string matching for intent recognition
-- **python-dotenv** - Environment variable management
 
 ---
 
@@ -153,10 +152,17 @@ python3 -m venv Food_venv
 source Food_venv/bin/activate
 
 # Install dependencies
-pip install fastapi uvicorn pydantic requests beautifulsoup4 thefuzz python-dotenv
+pip install -r requirements.txt
 
 # Start development server
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### Automated Tests
+
+```bash
+pip install pytest
+python -m pytest
 ```
 
 ### Testing the API
