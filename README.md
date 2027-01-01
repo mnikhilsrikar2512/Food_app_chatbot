@@ -2,6 +2,10 @@
 
 A chatbot API for restaurants. It answers questions about the menu, prices, outlets, opening hours and contact details, and returns an "add to order" marker for each dish. It works by rules and word matching, so it needs no AI model and costs nothing per message.
 
+![A request for veg starters under 200 rupees, and the reply with two matching dishes](screenshot.png)
+
+*A customer's question with the menu, and the reply, in the built-in API docs (shortened).*
+
 ## Features
 
 - **Menu search:** by dish, category, veg or non-veg, cheapest or most expensive
