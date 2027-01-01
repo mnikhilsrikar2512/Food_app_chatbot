@@ -1,11 +1,15 @@
 """Runs the real /chat API against local stand-ins for the FoodNyle website and .NET app."""
+import os
 import re
+import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from fastapi.testclient import TestClient
 
+import auth
 import chatbot_logic as bot
 from main import app
 
@@ -120,3 +124,43 @@ def test_other_replies(message, text):
 
 def test_greeting_with_punctuation():
     assert ask("Hello!") in bot.GREETINGS
+
+
+def test_requests_need_a_key_once_keys_are_set(monkeypatch):
+    client = TestClient(app)
+    monkeypatch.setattr(auth, "API_KEYS", {"acme": "secret-key"})
+    body = {"message": "hi"}
+    assert client.post("/chat", json=body).status_code == 401
+    assert client.post("/chat", json=body, headers={"X-API-Key": "wrong"}).status_code == 401
+    assert client.post("/chat", json=body, headers={"X-API-Key": "secret-key"}).status_code == 200
+
+
+def test_very_long_input_is_refused():
+    client = TestClient(app)
+    assert client.post("/chat", json={"message": "x" * 100001}).status_code == 422
+
+
+def test_another_restaurant_can_use_the_bot():
+    """The name and website are read at start-up, so this needs a fresh process."""
+    env = {**os.environ, "RESTAURANT_NAME": "Spice Hub", "RESTAURANT_SITE": "https://spicehub.example/"}
+    code = ("import chatbot_logic as b; b.scrape_page = lambda url: ''; "
+            "print(b.PAGES_TO_SCRAPE['menu'], b.process_message('bye').encode('ascii', 'ignore').decode())")
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True).stdout
+    assert out.startswith("https://spicehub.example/Menu ")
+    assert "Spice Hub" in out and "FoodNyle" not in out
+
+
+@pytest.mark.parametrize("message, ids", [
+    ("anything under 100", [9, 2]),
+    ("veg items below ₹150", [9, 2, 1]),
+    ("non veg under rs. 250", [6, 4]),
+    ("biryani under 300", [3, 4]),
+    ("show me the menu above 200 and under 300", [7, 6, 4]),
+    ("mutton biryani under 100", []),
+])
+def test_price_limits(message, ids):
+    assert list(offered(ask(message))) == ids
+
+
+def test_times_are_not_price_limits():
+    assert "matches that price" not in ask("can you deliver within 30 minutes")
