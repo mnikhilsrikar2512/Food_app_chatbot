@@ -214,6 +214,38 @@ def find_products(products: list, msg: str) -> list:
     return []
 
 
+def price_limits(msg: str):
+    """Reads limits such as "under 200" or "above rs 100". Returns (lowest, highest, msg without them)"""
+    limits = {"low": 0, "high": float("inf")}
+    for key, words in (("high", "under|below|less than|within|up ?to|max(?:imum)?"), ("low", "above|over|more than|at least")):
+        # The last part skips times and distances, such as "within 30 minutes"
+        found = re.search(rf"\b(?:{words})\s*(?:₹|rs\.?|inr)?\s*(\d{{2,5}})\b(?!\s*(?:min|hour|hr|km|day|people|am\b|pm\b|%))", msg)
+        if found:
+            limits[key] = int(found.group(1))
+            msg = msg.replace(found.group(0), " ")
+    return limits["low"], limits["high"], msg
+
+
+def answer_by_price(msg: str, products: list) -> str | None:
+    """Answers questions such as "veg starters under 200"."""
+    low, high, rest = price_limits(msg)
+    if low == 0 and high == float("inf"):
+        return None
+    named = find_products(products, rest) or products
+    items = [p for p in named if low <= p["price"] <= high]
+    if re.search(r"\bnon[\s-]?veg", rest):
+        items = [p for p in items if not p["is_veg"]]
+    elif re.search(r"\bveg", rest):
+        items = [p for p in items if p["is_veg"]]
+    if not items:
+        return "Sorry, nothing on our menu matches that price. Try a different amount!"
+    items.sort(key=lambda p: p["price"])
+    result = format_product_list_header("search", len(items)) + "\n\n" + "\n".join(format_product(p) for p in items[:8])
+    if len(items) > 8:
+        result += f"\n\n📝 Showing 8 of {len(items)} items."
+    return result
+
+
 def is_complaint(msg: str, context: str) -> bool:
     """Checks for negative words, ignoring those in names like Cold Coffee"""
     msg = re.sub(r"\bcold (drink|beverage|coffee)", " ", msg)
@@ -252,6 +284,11 @@ def answer_from_context(msg: str, context: str) -> str | None:
 
     # Parse all active products from context
     all_products = parse_products_from_context(context)
+
+    # ---- User gives a price limit
+    by_price = answer_by_price(msg, all_products) if all_products else None
+    if by_price:
+        return by_price
 
     # ---- User asks about categories / menu
     if any(w in msg for w in ["categor", "what do you have", "menu", "sections", "what do you serve"]):

@@ -148,3 +148,19 @@ def test_another_restaurant_can_use_the_bot():
     out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True).stdout
     assert out.startswith("https://spicehub.example/Menu ")
     assert "Spice Hub" in out and "FoodNyle" not in out
+
+
+@pytest.mark.parametrize("message, ids", [
+    ("anything under 100", [9, 2]),
+    ("veg items below ₹150", [9, 2, 1]),
+    ("non veg under rs. 250", [6, 4]),
+    ("biryani under 300", [3, 4]),
+    ("show me the menu above 200 and under 300", [7, 6, 4]),
+    ("mutton biryani under 100", []),
+])
+def test_price_limits(message, ids):
+    assert list(offered(ask(message))) == ids
+
+
+def test_times_are_not_price_limits():
+    assert "matches that price" not in ask("can you deliver within 30 minutes")

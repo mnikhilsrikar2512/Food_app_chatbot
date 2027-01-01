@@ -148,6 +148,8 @@ The chatbot recognizes the following intents:
 - **Contact**: Contact, phone, email, reach, call
 - **Hours**: Open, close, timing, when
 
+It also understands price limits, such as "veg starters under 200" or "biryani above 150 and below 300".
+
 ---
 
 ## 📦 Dependencies
