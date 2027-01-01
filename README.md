@@ -161,7 +161,7 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ### Automated Tests
 
 ```bash
-pip install pytest
+pip install pytest httpx
 python -m pytest
 ```
 
